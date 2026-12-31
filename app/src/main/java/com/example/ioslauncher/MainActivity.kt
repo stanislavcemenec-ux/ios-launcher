@@ -3,7 +3,6 @@ package com.example.ioslauncher
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,7 +25,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -57,10 +55,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawableResource(android.R.color.transparent)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            window.setBackgroundBlurRadius(40)
-        }
-
         setContent {
             val apps = remember { loadInstalledApps(packageManager) }
             IosHomeScreen(apps = apps)
@@ -71,16 +65,20 @@ class MainActivity : ComponentActivity() {
         val intent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
-        return pm.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != packageName }
-            .map { resolveInfo ->
-                AppInfo(
-                    label = resolveInfo.loadLabel(pm).toString(),
-                    packageName = resolveInfo.activityInfo.packageName,
-                    icon = resolveInfo.loadIcon(pm)
-                )
-            }
-            .sortedBy { it.label.lowercase() }
+        return try {
+            pm.queryIntentActivities(intent, 0)
+                .filter { it.activityInfo.packageName != packageName }
+                .map { resolveInfo ->
+                    AppInfo(
+                        label = resolveInfo.loadLabel(pm).toString(),
+                        packageName = resolveInfo.activityInfo.packageName,
+                        icon = resolveInfo.loadIcon(pm)
+                    )
+                }
+                .sortedBy { it.label.lowercase() }
+        } catch (e: Exception) {
+            emptyList()
+        }
     }
 }
 
@@ -119,7 +117,6 @@ fun getIosStyleIcon(packageName: String, label: String): IosCustomIcon? {
 }
 
 fun Modifier.liquidGlass(cornerRadius: Int = 28): Modifier = this
-    .shadow(elevation = 10.dp, shape = RoundedCornerShape(cornerRadius.dp), spotColor = Color.Black.copy(alpha = 0.25f))
     .clip(RoundedCornerShape(cornerRadius.dp))
     .background(
         brush = Brush.verticalGradient(
@@ -166,6 +163,7 @@ fun IosHomeScreen(apps: List<AppInfo>) {
         if (rest.isNotEmpty()) {
             result.addAll(rest.chunked(otherPageCount))
         }
+        if (result.isEmpty()) result.add(emptyList())
         result
     }
 
@@ -183,7 +181,7 @@ fun IosHomeScreen(apps: List<AppInfo>) {
             state = pagerState,
             modifier = Modifier.weight(1f)
         ) { pageIndex ->
-            val pageApps = pages[pageIndex]
+            val pageApps = pages.getOrElse(pageIndex) { emptyList() }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -241,18 +239,20 @@ fun IosHomeScreen(apps: List<AppInfo>) {
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp)
-                .liquidGlass(cornerRadius = 30)
-                .padding(vertical = 14.dp, horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            dockApps.forEach { app ->
-                AppIconItem(app = app, showLabel = false) {
-                    launchApp(context, app.packageName)
+        if (dockApps.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp)
+                    .liquidGlass(cornerRadius = 30)
+                    .padding(vertical = 14.dp, horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                dockApps.forEach { app ->
+                    AppIconItem(app = app, showLabel = false) {
+                        launchApp(context, app.packageName)
+                    }
                 }
             }
         }
@@ -317,7 +317,6 @@ fun AppIconItem(app: AppInfo, showLabel: Boolean, onClick: () -> Unit) {
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(60.dp)
-                    .shadow(4.dp, RoundedCornerShape(15.dp))
                     .clip(RoundedCornerShape(15.dp))
                     .background(Brush.verticalGradient(customIcon.gradientColors))
             ) {
@@ -329,14 +328,22 @@ fun AppIconItem(app: AppInfo, showLabel: Boolean, onClick: () -> Unit) {
                 )
             }
         } else {
-            Image(
-                bitmap = app.icon.toBitmap(width = 140, height = 140).asImageBitmap(),
-                contentDescription = app.label,
-                modifier = Modifier
-                    .size(60.dp)
-                    .shadow(4.dp, RoundedCornerShape(15.dp))
-                    .clip(RoundedCornerShape(15.dp))
-            )
+            val bitmap = remember(app.packageName) {
+                try {
+                    app.icon.toBitmap(width = 140, height = 140).asImageBitmap()
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = app.label,
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                )
+            }
         }
 
         if (showLabel) {
@@ -354,6 +361,10 @@ fun AppIconItem(app: AppInfo, showLabel: Boolean, onClick: () -> Unit) {
 }
 
 fun launchApp(context: android.content.Context, packageName: String) {
-    val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-    launchIntent?.let { context.startActivity(it) }
+    try {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+        launchIntent?.let { context.startActivity(it) }
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
 }
