@@ -84,7 +84,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Замена системных иконок Xiaomi / HyperOS на иконки в стиле iOS
 fun getIosStyleIcon(packageName: String, label: String): IosCustomIcon? {
     val pkg = packageName.lowercase()
     val name = label.lowercase()
@@ -119,7 +118,6 @@ fun getIosStyleIcon(packageName: String, label: String): IosCustomIcon? {
     }
 }
 
-// Стиль "Жидкое стекло" (Liquid Glass)
 fun Modifier.liquidGlass(cornerRadius: Int = 28): Modifier = this
     .shadow(elevation = 10.dp, shape = RoundedCornerShape(cornerRadius.dp), spotColor = Color.Black.copy(alpha = 0.25f))
     .clip(RoundedCornerShape(cornerRadius.dp))
@@ -143,13 +141,11 @@ fun Modifier.liquidGlass(cornerRadius: Int = 28): Modifier = this
         ),
         shape = RoundedCornerShape(cornerRadius.dp)
     )
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun IosHomeScreen(apps: List<AppInfo>) {
     val context = LocalContext.current
 
-    // 4 главных приложения для нижнего дока
     val priorityPackages = listOf("dialer", "contacts", "mms", "browser", "chrome", "camera")
     val dockApps = remember(apps) {
         val found = priorityPackages.mapNotNull { key ->
@@ -160,7 +156,6 @@ fun IosHomeScreen(apps: List<AppInfo>) {
 
     val remainingApps = remember(apps, dockApps) { apps.filterNot { it in dockApps } }
 
-    // Разбиваем приложения по страницам: 1-я страница (12 иконок + виджет), остальные по 20 иконок (5x4)
     val pages = remember(remainingApps) {
         val result = mutableListOf<List<AppInfo>>()
         val firstPageCount = 12
@@ -184,7 +179,6 @@ fun IosHomeScreen(apps: List<AppInfo>) {
             .padding(vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Горизонтальный пейджер рабочих столов
         HorizontalPager(
             state = pagerState,
             modifier = Modifier.weight(1f)
@@ -195,13 +189,11 @@ fun IosHomeScreen(apps: List<AppInfo>) {
                     .fillMaxSize()
                     .padding(horizontal = 18.dp)
             ) {
-                // Виджет часов отображается на первом рабочем столе
                 if (pageIndex == 0) {
                     IosGlassClockWidget()
                     Spacer(modifier = Modifier.height(20.dp))
                 }
 
-                // Сетка 4 колонки на текущей странице
                 val rows = pageApps.chunked(4)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -219,7 +211,6 @@ fun IosHomeScreen(apps: List<AppInfo>) {
                                     }
                                 }
                             }
-                            // Заполняем пустые ячейки в неполном ряду, чтобы сетка не съезжала
                             repeat(4 - rowApps.size) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
@@ -229,9 +220,140 @@ fun IosHomeScreen(apps: List<AppInfo>) {
             }
         }
 
-        // Точки-индикаторы страниц над доком (как в iOS)
         if (pages.size > 1) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                repeat(pages.size) { index ->
+                    val isSelected = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .size(if (isSelected) 8.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) Color.White else Color.White.copy(alpha = 0.4f))
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .liquidGlass(cornerRadius = 30)
+                .padding(vertical = 14.dp, horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            dockApps.forEach { app ->
+                AppIconItem(app = app, showLabel = false) {
+                    launchApp(context, app.packageName)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun IosGlassClockWidget() {
+    var currentTime by remember { mutableStateOf(Date()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            currentTime = Date()
+            delay(1000L)
+        }
+    }
+
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val dateFormat = remember { SimpleDateFormat("EEEE, d MMMM", Locale("ru")) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(cornerRadius = 26)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Text(
+                text = dateFormat.format(currentTime).replaceFirstChar { it.uppercase() },
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = timeFormat.format(currentTime),
+                color = Color.White,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.WbSunny,
+            contentDescription = null,
+            tint = Color(0xFFFFD60A),
+            modifier = Modifier.size(42.dp)
+        )
+    }
+}
+
+@Composable
+fun AppIconItem(app: AppInfo, showLabel: Boolean, onClick: () -> Unit) {
+    val customIcon = remember(app.packageName) { getIosStyleIcon(app.packageName, app.label) }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable { onClick() }
+    ) {
+        if (customIcon != null) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(60.dp)
+                    .shadow(4.dp, RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Brush.verticalGradient(customIcon.gradientColors))
+            ) {
+                Icon(
+                    imageVector = customIcon.vector,
+                    contentDescription = app.label,
+                    tint = Color.White,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        } else {
+            Image(
+                bitmap = app.icon.toBitmap(width = 140, height = 140).asImageBitmap(),
+                contentDescription = app.label,
+                modifier = Modifier
+                    .size(60.dp)
+                    .shadow(4.dp, RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(15.dp))
+            )
+        }
+
+        if (showLabel) {
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = app.label,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+fun launchApp(context: android.content.Context, packageName: String) {
+    val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+    launchIntent?.let { context.startActivity(it) }
+}
